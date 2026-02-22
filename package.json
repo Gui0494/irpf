@@ -1,0 +1,16 @@
+{
+  "name": "irpf-pro",
+  "version": "4.0.0",
+  "private": true,
+  "description": "IRPF PRO GENERATOR — Sistema fiscal profissional para declaração de IR",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev -w apps/backend",
+    "dev:frontend": "npm run dev -w apps/frontend",
+    "test": "npm run test -w packages/fiscal-core",
+    "test:all": "npm run test --workspaces --if-present"
+  }
+}

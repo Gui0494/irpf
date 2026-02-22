@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ACCOUNTANT
+  ADMIN
+}
+
+enum DeclarationStatus {
+  DRAFT
+  COMPLETE
+  FINALIZED
+}
+
+model User {
+  id                  String     @id @default(uuid())
+  email               String     @unique
+  passwordHash        String
+  cpf                 String     @unique
+  name                String
+  role                Role       @default(USER)
+  refreshTokenHash    String?
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  declarations        Declaration[]
+  auditLogs           AuditLog[]
+  clients             AccountantClient[] @relation("AccountantClients")
+  accountants         AccountantClient[] @relation("ClientAccountants")
+}
+
+model Declaration {
+  id          String            @id @default(uuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taxYear     Int
+  status      DeclarationStatus @default(DRAFT)
+  data        String            // JSON stringified DeclarationState
+  version     Int               @default(1) // Optimistic locking
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([userId, taxYear])
+}
+
+model AccountantClient {
+  id           String   @id @default(uuid())
+  accountantId String
+  clientId     String
+  status       String   @default("PENDING") // PENDING, ACTIVE, REJECTED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  accountant   User     @relation("AccountantClients", fields: [accountantId], references: [id], onDelete: Cascade)
+  client       User     @relation("ClientAccountants", fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([accountantId, clientId])
+}
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  ACCOUNT_LOCKED
+  DECLARATION_CREATED
+  DECLARATION_UPDATED
+  DECLARATION_DELETED
+  DATA_EXPORTED
+  ACCOUNT_DELETED
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    AuditAction
+  ipAddress String?
+  userAgent String?
+  details   String?     // JSON stringified details
+  timestamp DateTime    @default(now())
+}
