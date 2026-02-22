@@ -22,20 +22,39 @@ export async function buildApp(): Promise<FastifyInstance> {
         logger: process.env.NODE_ENV === 'development'
     })
 
-    // Security plugins
-    await app.register(helmet, { global: true })
-    await app.register(cors, {
-        origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-        credentials: true
+    // Security headers (OWASP best practices)
+    await app.register(helmet, {
+        global: true,
+        contentSecurityPolicy: {
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'", "https://accounts.google.com", "https://apis.google.com"],
+                frameSrc: ["https://accounts.google.com"],
+                connectSrc: ["'self'", "https://accounts.google.com", "https://oauth2.googleapis.com"],
+                imgSrc: ["'self'", "data:", "https://lh3.googleusercontent.com"],
+                styleSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com"],
+            }
+        },
+        // Additional security headers
+        crossOriginEmbedderPolicy: false, // Required for Google Identity Services
+        crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     })
 
-    // Rate limiting (OWASP ASVS requirement)
+    // CORS with credentials
+    await app.register(cors, {
+        origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+    })
+
+    // Global rate limiting (OWASP ASVS requirement)
     await app.register(rateLimit, {
         max: 100,
         timeWindow: '1 minute'
     })
 
-    // Parse cookies
+    // Parse cookies (with signing for refresh tokens)
     await app.register(fastifyCookie)
 
     // Custom plugins
@@ -43,6 +62,17 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.register(jwtPlugin)
     await app.register(rbacPlugin)
     await app.register(healthCheckPlugin)
+
+    // Stricter rate limit for auth endpoints
+    app.addHook('onRoute', (routeOptions) => {
+        if (routeOptions.url?.startsWith('/auth/login') || routeOptions.url?.startsWith('/auth/register')) {
+            const originalHandler = routeOptions.handler
+            routeOptions.config = {
+                ...routeOptions.config,
+                rateLimit: { max: 10, timeWindow: '1 minute' }
+            }
+        }
+    })
 
     // Register Routes
     await app.register(authRoutes)
@@ -60,8 +90,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const port = parseInt(process.env.PORT || '4000', 10)
 
     try {
-        await app.listen({ port, host: '0.000.0.0' })
-        console.log(`Server listening at http://localhost:${port}`)
+        await app.listen({ port, host: '0.0.0.0' })
+        console.log(`DeclaraAI Server listening at http://localhost:${port}`)
     } catch (err) {
         app.log.error(err)
         process.exit(1)

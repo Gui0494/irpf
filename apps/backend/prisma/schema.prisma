@@ -29,6 +29,9 @@ model User {
   refreshTokenHash    String?
   failedLoginAttempts Int        @default(0)
   lockedUntil         DateTime?
+  authProvider        String     @default("local")  // "local" | "google"
+  googleId            String?    @unique
+  avatarUrl           String?
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
@@ -70,6 +73,8 @@ enum AuditAction {
   LOGIN_SUCCESS
   LOGIN_FAILED
   ACCOUNT_LOCKED
+  GOOGLE_LOGIN_SUCCESS
+  GOOGLE_ACCOUNT_CREATED
   DECLARATION_CREATED
   DECLARATION_UPDATED
   DECLARATION_DELETED

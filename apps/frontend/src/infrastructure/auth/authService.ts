@@ -4,33 +4,43 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 export class AuthService {
     static async request(endpoint: string, options: RequestInit = {}) {
-        let token = TokenManager.getToken()
+        const token = TokenManager.getToken()
 
-        // Optimistic refresh logic could be added here if token.isExpired
+        // Proactive token refresh: if token is about to expire, refresh first
+        if (token && TokenManager.isTokenExpired(token) && endpoint !== '/auth/refresh') {
+            await this.refreshToken()
+        }
 
-        const headers = {
+        const currentToken = TokenManager.getToken()
+        const headers: Record<string, string> = {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            ...options.headers
+            ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
+            ...(options.headers as Record<string, string> || {})
         }
 
         const response = await fetch(`${API_URL}${endpoint}`, {
             ...options,
-            headers
+            headers,
+            credentials: 'include', // Send cookies (refresh token)
         })
 
         if (!response.ok) {
-            // If 401, we might want to trigger a global logout event or try to refresh
-            if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/refresh') {
+            // If 401, attempt refresh and retry once
+            if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/refresh' && endpoint !== '/auth/google') {
                 const refreshed = await this.refreshToken()
                 if (refreshed) {
-                    // Retry once with new token
-                    const newHeaders = { ...headers, Authorization: `Bearer ${TokenManager.getToken()}` }
-                    return fetch(`${API_URL}${endpoint}`, { ...options, headers: newHeaders })
-                } else {
-                    window.dispatchEvent(new Event('session-expired'))
-                    throw new Error('Session expired')
+                    const retryHeaders = { ...headers, Authorization: `Bearer ${TokenManager.getToken()}` }
+                    const retryResponse = await fetch(`${API_URL}${endpoint}`, {
+                        ...options,
+                        headers: retryHeaders,
+                        credentials: 'include',
+                    })
+                    if (retryResponse.ok) {
+                        return retryResponse.json()
+                    }
                 }
+                window.dispatchEvent(new Event('session-expired'))
+                throw new Error('Session expired')
             }
 
             const errorData = await response.json().catch(() => ({}))
@@ -44,7 +54,7 @@ export class AuthService {
         try {
             const response = await fetch(`${API_URL}/auth/refresh`, {
                 method: 'POST',
-                // Cookies are sent automatically if credentials include
+                credentials: 'include', // Send httpOnly cookie
             })
             if (!response.ok) return false
             const data = await response.json()

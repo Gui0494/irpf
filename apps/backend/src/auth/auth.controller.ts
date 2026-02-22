@@ -1,6 +1,6 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { AuthService } from './auth.service.js'
-import { registerSchema, loginSchema } from './auth.schemas.js'
+import { registerSchema, loginSchema, googleAuthSchema } from './auth.schemas.js'
 
 export async function authController(app: FastifyInstance) {
     const authService = new AuthService(app)
@@ -45,6 +45,36 @@ export async function authController(app: FastifyInstance) {
         }
     })
 
+    // Google OAuth endpoint
+    app.post('/auth/google', async (request: FastifyRequest, reply: FastifyReply) => {
+        try {
+            const data = googleAuthSchema.parse(request.body)
+            const user = await authService.googleLogin(
+                data.credential,
+                request.ip,
+                request.headers['user-agent']
+            )
+            const { accessToken, refreshToken } = await authService.generateTokens(user)
+
+            reply
+                .setCookie('refreshToken', refreshToken, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 })
+                .send({
+                    user: {
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                        role: user.role,
+                        avatarUrl: user.avatarUrl,
+                        authProvider: user.authProvider,
+                        needsCpf: user.cpf.startsWith('GOOGLE_'),
+                    },
+                    accessToken
+                })
+        } catch (err: any) {
+            return reply.status(401).send({ error: err.message })
+        }
+    })
+
     app.post('/auth/refresh', async (request: FastifyRequest, reply: FastifyReply) => {
         try {
             const oldRefreshToken = request.cookies.refreshToken
@@ -79,11 +109,25 @@ export async function authController(app: FastifyInstance) {
     app.get('/auth/me', { preValidation: [app.authenticate] }, async (request: FastifyRequest, reply: FastifyReply) => {
         const user = await app.prisma.user.findUnique({
             where: { id: request.user.id },
-            select: { id: true, name: true, email: true, role: true, cpf: true }
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                role: true,
+                cpf: true,
+                avatarUrl: true,
+                authProvider: true,
+            }
         })
 
         if (!user) return reply.status(404).send({ error: 'User not found' })
-        return reply.send({ user })
+
+        return reply.send({
+            user: {
+                ...user,
+                needsCpf: user.cpf.startsWith('GOOGLE_'),
+            }
+        })
     })
 
     // Example RBAC protected route for admins only

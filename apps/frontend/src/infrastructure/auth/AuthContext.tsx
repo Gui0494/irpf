@@ -7,6 +7,9 @@ export type User = {
     name: string
     email: string
     role?: string
+    avatarUrl?: string | null
+    authProvider?: string
+    needsCpf?: boolean
 }
 
 type AuthContextType = {
@@ -24,6 +27,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [isLoading, setIsLoading] = useState(true)
 
     useEffect(() => {
+        // Initialize dark mode from localStorage
+        const savedTheme = localStorage.getItem('theme')
+        if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark')
+        }
+
         const initAuth = async () => {
             const token = TokenManager.getToken()
             if (!token) {
@@ -38,8 +47,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 // me endpoint failed (maybe token expired)
                 const refreshed = await AuthService.refreshToken()
                 if (refreshed) {
-                    const retryData = await AuthService.request('/auth/me')
-                    setUser(retryData.user)
+                    try {
+                        const retryData = await AuthService.request('/auth/me')
+                        setUser(retryData.user)
+                    } catch {
+                        TokenManager.clearToken()
+                        setUser(null)
+                    }
                 } else {
                     TokenManager.clearToken()
                     setUser(null)
@@ -66,8 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const logout = async () => {
-        await AuthService.logout()
-        setUser(null)
+        try {
+            await AuthService.logout()
+        } finally {
+            setUser(null)
+        }
     }
 
     return (

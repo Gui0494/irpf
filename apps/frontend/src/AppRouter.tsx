@@ -8,11 +8,16 @@ import { AuthLayout } from './components/layout/AuthLayout'
 import { AppLayout } from './components/layout/AppLayout'
 import { ProtectedRoute } from './components/layout/ProtectedRoute'
 
-// Pages (Stubs for now)
+// Auth Pages
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
+
+// App Pages
 import { DashboardPage } from './pages/dashboard/DashboardPage'
 import { DeclarationPage } from './pages/declaration/DeclarationPage'
+
+// Declaration Fichas
 import { Ficha01Identificacao } from './components/declaration/Ficha01Identificacao'
 import { Ficha02Dependentes } from './components/declaration/Ficha02Dependentes'
 import { Ficha03RendimentosPJ } from './components/declaration/Ficha03RendimentosPJ'
@@ -38,6 +43,7 @@ const router = createBrowserRouter([
                 children: [
                     { path: 'login', element: <LoginPage /> },
                     { path: 'register', element: <RegisterPage /> },
+                    { path: 'forgot-password', element: <ForgotPasswordPage /> },
                 ]
             },
             {
@@ -75,7 +81,7 @@ const router = createBrowserRouter([
             },
             {
                 path: '*',
-                element: <div>Page not found</div>
+                element: <Navigate to="/login" replace />
             }
         ]
     }

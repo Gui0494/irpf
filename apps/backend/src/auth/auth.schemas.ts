@@ -23,5 +23,10 @@ export const refreshTokenSchema = z.object({
     refreshToken: z.string() // Usually comes from cookie, but can be passed in body for some clients
 })
 
+export const googleAuthSchema = z.object({
+    credential: z.string().min(1, 'Google credential is required'),
+})
+
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>
